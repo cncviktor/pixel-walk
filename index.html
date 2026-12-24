@@ -1,48 +1,191 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>pixel walk</title>
-<style>body{margin:0;background:#111;color:#fff;font-family:monospace;text-align:center}canvas{image-rendering:pixelated;width:min(96vw,480px);height:auto;background:#7ec850;border:4px solid #000;margin-top:8px}.pad{display:grid;grid-template-columns:64px 64px 64px;justify-content:center;gap:6px;margin:10px}button{height:52px;font-size:22px;background:#222;color:#fff;border:2px solid #555;border-radius:10px}button:active{background:#444}#msg{min-height:22px;padding:0 10px}</style></head>
-<body><h3 style="margin:8px">pixel walk</h3><canvas id="c" width="240" height="240"></canvas><div id="msg">Walk in tall grass!</div>
-<div class="pad"><span></span><button data-d="up">▲</button><span></span><button data-d="left">◀</button><button data-d="down">▼</button><button data-d="right">▶</button></div>
-<div><button id="fight" style="width:100px">FIGHT</button> <button id="ball" style="width:100px">BALL</button> <button id="run" style="width:100px">RUN</button></div>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Critter Trail</title>
+<style>
+*{box-sizing:border-box;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+body{margin:0;background:#283048;color:#202830;font:bold 15px ui-monospace,Menlo,monospace;padding:env(safe-area-inset-top) 8px env(safe-area-inset-bottom)}
+main{max-width:420px;margin:auto}
+canvas{width:100%;display:block;image-rendering:pixelated;border:4px solid #f8f8e8;border-radius:6px;margin-top:8px}
+#box{background:#f8f8e8;border:4px double #506080;border-radius:8px;padding:10px;margin:8px 0;min-height:128px}
+#opts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+button{font:inherit;padding:11px 4px;border:2px solid #303848;border-radius:8px;background:#fff;color:#202830}
+button:disabled{opacity:.4}
+#pad{display:grid;grid-template-columns:repeat(3,56px) 1fr 80px;grid-template-rows:repeat(3,50px);gap:4px}
+#pad button{background:#c8d0e0}
+</style>
+</head>
+<body>
+<main>
+<canvas id="c" width="160" height="144"></canvas>
+<div id="box"><div id="msg"></div><div id="opts"></div></div>
+<div id="pad">
+<button data-d="0,-1" style="grid-area:1/2">▲</button>
+<button data-d="-1,0" style="grid-area:2/1">◀</button>
+<button data-d="1,0" style="grid-area:2/3">▶</button>
+<button data-d="0,1" style="grid-area:3/2">▼</button>
+<button id="a" style="grid-area:2/5">A</button>
+<button id="menu" style="grid-area:3/5">MENU</button>
+</div>
+</main>
 <script>
-const x=document.getElementById('c').getContext('2d');x.imageSmoothingEnabled=false;
-const T=16,W=15,H=15;let px=7,py=8,dir='down',step=0,battle=null;
-let mine={name:'Embercub',type:'fire',lv:5,hp:24,max:24,color:'#e67e22'};
-let party=[mine],balls=5;
-const wilds=[{name:'Sproutle',type:'grass',color:'#27ae60'},{name:'Puddlet',type:'water',color:'#3498db'},{name:'Embercub',type:'fire',color:'#e67e22'},{name:'Voltik',type:'electric',color:'#f1c40f'},{name:'Rocklet',type:'rock',color:'#95a5a6'}];
-const trees=[[2,2],[3,2],[11,3],[12,3],[2,11],[12,11],[7,2],[4,6],[10,8]];
-const houses=[[5,3],[9,3]];const water=[[0,13],[1,13],[2,13],[0,14],[1,14],[2,14]];
-const grass=[];for(let j=9;j<13;j++)for(let i=9;i<14;i++)grass.push([i,j]);for(let j=1;j<5;j++)for(let i=1;i<4;i++)grass.push([i,j]);
-function solid(a,b){return a<0||b<0||a>=W||b>=H||trees.some(t=>t[0]==a&&t[1]==b)||houses.some(t=>t[0]==a&&t[1]==b)||water.some(t=>t[0]==a&&t[1]==b)}
-function msg(s){document.getElementById('msg').textContent=s}
-function monster(cx,cy,color,scale=1){x.fillStyle=color;x.fillRect(cx,cy+8*scale,16*scale,12*scale);x.fillRect(cx+3*scale,cy,10*scale,10*scale);x.fillStyle='#fff';x.fillRect(cx+5*scale,cy+4*scale,3*scale,3*scale);x.fillRect(cx+10*scale,cy+4*scale,3*scale,3*scale);x.fillStyle='#111';x.fillRect(cx+6*scale,cy+5*scale,2*scale,2*scale);x.fillRect(cx+11*scale,cy+5*scale,2*scale,2*scale);x.fillStyle=color;x.fillRect(cx-4*scale,cy+12*scale,5*scale,3*scale)}
-function draw(){if(battle)return drawBattle();
-for(let j=0;j<H;j++)for(let i=0;i<W;i++){x.fillStyle=(i+j)%2?'#79c74d':'#84d356';x.fillRect(i*T,j*T,T,T)}
-x.fillStyle='#d9c27a';for(let j=0;j<H;j++)x.fillRect(7*T,j*T,T,T);for(let i=0;i<W;i++)x.fillRect(i*T,8*T,T,T);
-grass.forEach(g=>{x.fillStyle='#2e8b3a';for(let k=0;k<4;k++)x.fillRect(g[0]*T+2+k*4,g[1]*T+5+(k%2)*4,2,9)});
-water.forEach(w=>{x.fillStyle='#3a7bd5';x.fillRect(w[0]*T,w[1]*T,T,T);x.fillStyle='#9fd0ff';x.fillRect(w[0]*T+3,w[1]*T+5,6,2)});
-houses.forEach(h=>{x.fillStyle='#f2e3c6';x.fillRect(h[0]*T,h[1]*T+6,T,10);x.fillStyle='#c0392b';x.beginPath();x.moveTo(h[0]*T-1,h[1]*T+7);x.lineTo(h[0]*T+8,h[1]*T);x.lineTo(h[0]*T+17,h[1]*T+7);x.fill();x.fillStyle='#6b3a1f';x.fillRect(h[0]*T+6,h[1]*T+10,4,6)});
-trees.forEach(t=>{x.fillStyle='#6b3a1f';x.fillRect(t[0]*T+7,t[1]*T+10,3,6);x.fillStyle='#1e7a34';x.fillRect(t[0]*T+2,t[1]*T+1,12,11);x.fillStyle='#2fa84f';x.fillRect(t[0]*T+4,t[1]*T+3,4,4)});
-let cx=px*T,cy=py*T-4,leg=step%2?1:-1;
-x.fillStyle='rgba(0,0,0,.25)';x.fillRect(cx+3,cy+17,10,3);x.fillStyle='#222';x.fillRect(cx+4+leg,cy+14,3,5);x.fillRect(cx+9-leg,cy+14,3,5);
-x.fillStyle='#e33';x.fillRect(cx+3,cy+8,10,7);x.fillStyle='#f2c49b';x.fillRect(cx+4,cy+2,8,7);x.fillStyle='#111';x.fillRect(cx+3,cy,10,4);x.fillStyle='#fff';x.fillRect(cx+6,cy+1,4,2);
-if(dir=='down'){x.fillStyle='#111';x.fillRect(cx+5,cy+5,2,2);x.fillRect(cx+9,cy+5,2,2)}
-x.fillStyle='#000a';x.fillRect(0,0,240,18);x.fillStyle='#fff';x.font='10px monospace';x.fillText(mine.name+' Lv'+mine.lv+' HP '+mine.hp+'/'+mine.max+'  Balls '+balls+'  Party '+party.length,4,12);
-}
-function bar(a,b,w,hp,max){x.fillStyle='#333';x.fillRect(a,b,w,6);x.fillStyle=hp/max>.3?'#2ecc71':'#e74c3c';x.fillRect(a,b,w*Math.max(0,hp)/max,6)}
-function drawBattle(){x.fillStyle='#bfe8ff';x.fillRect(0,0,240,150);x.fillStyle='#8ed081';x.fillRect(0,150,240,90);
-x.fillStyle='#fff';x.fillRect(8,10,105,34);x.fillStyle='#111';x.font='11px monospace';x.fillText(battle.name+' Lv'+battle.lv,13,24);bar(13,30,90,battle.hp,battle.max);
-monster(150,55,battle.color,3);
-x.fillStyle='#fff';x.fillRect(125,165,107,34);x.fillStyle='#111';x.fillText(mine.name+' Lv'+mine.lv,130,179);bar(130,185,90,mine.hp,mine.max);
-monster(35,165,mine.color,2.5);
-x.fillStyle='#fff';x.fillRect(0,215,240,25);x.fillStyle='#111';x.fillText('What will '+mine.name+' do?',8,231);}
-function encounter(){let w=wilds[Math.floor(Math.random()*wilds.length)];let lv=3+Math.floor(Math.random()*4);battle={...w,lv,hp:14+lv*2,max:14+lv*2};msg('A wild '+battle.name+' appeared!');draw()}
-function move(d){if(battle)return;dir=d;let a=px,b=py;if(d=='up')b--;if(d=='down')b++;if(d=='left')a--;if(d=='right')a++;
-if(houses.some(h=>h[0]==a&&h[1]==b)){mine.hp=mine.max;msg('Healed at the house! HP full.');draw();return}
-if(!solid(a,b)){px=a;py=b;step++;if(grass.some(g=>g[0]==px&&g[1]==py)&&Math.random()<.28)return encounter()}draw()}
-function enemyTurn(){if(!battle)return;let dmg=2+Math.floor(Math.random()*4);mine.hp-=dmg;msg(battle.name+' hit '+mine.name+' for '+dmg+'!');if(mine.hp<=0){mine.hp=mine.max;px=7;py=8;battle=null;msg(mine.name+' fainted... healed at home.')}draw()}
-document.getElementById('fight').onclick=()=>{if(!battle)return msg('No battle. Walk in tall grass!');let dmg=4+Math.floor(Math.random()*5);battle.hp-=dmg;msg(mine.name+' hit '+battle.name+' for '+dmg+'!');if(battle.hp<=0){mine.lv++;mine.max+=3;mine.hp=Math.min(mine.max,mine.hp+5);msg(battle.name+' fainted! '+mine.name+' is Lv'+mine.lv+'!');battle=null;draw();return}draw();setTimeout(enemyTurn,700)};
-document.getElementById('ball').onclick=()=>{if(!battle)return msg('No battle. Walk in tall grass!');if(balls<=0)return msg('No balls left!');balls--;let chance=.35+(1-battle.hp/battle.max)*.55;if(Math.random()<chance){party.push({...battle,hp:battle.max});msg('Gotcha! '+battle.name+' was caught! Party: '+party.length);battle=null;draw()}else{msg(battle.name+' broke free! Balls left '+balls);draw();setTimeout(enemyTurn,700)}};
-document.getElementById('run').onclick=()=>{if(!battle)return;if(Math.random()<.75){msg('Got away safely!');battle=null;draw()}else{msg("Couldn't escape!");setTimeout(enemyTurn,700)}};
-addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(k=='arrowup'||k=='w')move('up');if(k=='arrowdown'||k=='s')move('down');if(k=='arrowleft'||k=='a')move('left');if(k=='arrowright'||k=='d')move('right')});
-document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>move(b.dataset.d));draw();
-</script></body></html>
+const $=s=>document.querySelector(s),g=$('#c').getContext('2d');
+const R=n=>Math.random()*n|0;
+// name, type, hp, atk, def, spd, colour, body, evolves at, into
+const SP={
+ embkit:['Embkit','Fire',45,55,42,65,'#e86838',0,12,'blazelynx'],
+ blazelynx:['Blazelynx','Fire',70,82,62,90,'#c03820',0],
+ puddlet:['Puddlet','Water',50,48,55,43,'#4890d8',1,12,'torrentoad'],
+ torrentoad:['Torrentoad','Water',85,72,82,60,'#2858a8',1],
+ sproutle:['Sproutle','Leaf',52,50,52,45,'#58a848',2,12,'thornbuck'],
+ thornbuck:['Thornbuck','Leaf',82,78,75,62,'#287038',2],
+ nibbin:['Nibbin','Normal',40,45,38,60,'#a88860',0],
+ zapmoth:['Zapmoth','Spark',38,52,35,75,'#e8b820',2],
+ pebblit:['Pebblit','Rock',48,55,75,25,'#808890',1]
+};
+const BODY=[
+ ['k......k','kk....kk','kkkkkkkk','kwekkwek','kkkkkkkk','.kkwwkk.','.kwwwwk.','.k.kk.k.'],
+ ['........','.we..we.','.kk..kk.','kkkkkkkk','kkkkkkkk','kwwwwwwk','kkwwwwkk','kk....kk'],
+ ['k..kk..k','.k.kk.k.','..kkkk..','.kekkek.','kkkkkkkk','k.kwwk.k','..kwwk..','..k..k..']
+];
+const MOVE={Fire:['Ember','Flare Fang'],Water:['Splash Jet','Tidal Crash'],Leaf:['Leaf Flick','Vine Slam'],Normal:['Nip','Big Bonk'],Spark:['Zap','Thunder Wing'],Rock:['Pebble Toss','Boulder Drop']};
+const BEATS={Fire:['Leaf'],Water:['Fire','Rock'],Leaf:['Water','Rock'],Spark:['Water'],Rock:['Fire','Spark'],Normal:[]};
+const MAP=[
+ 'TTTTTTTTTTTTTTTT','TH..""""..TT"""T','T...""""...."""T','T..TTT..TT..""GT',
+ 'TS.....R.T.....T','TTTT""...TTTT..T','T""""""..WWW...T','T""""TT..WWW.""T',
+ 'T..........R.""T','TWWW..TTTT...""T','TWWW.""""TT....T','T....""""...H..T',
+ 'T..TT""""..""""T','TTTTTTTTTTTTTTTT'];
+let S,busy=false,fight=null,advance=null,held=null;
+
+const stat=(m,i)=>(SP[m.id][i]*m.lv/25|0)+(i==2?m.lv+10:5);
+const maxhp=m=>stat(m,2);
+const moves=m=>{const t=SP[m.id][1],l=[['Tackle','Normal',40,1,30],[MOVE[t][0],t,50,.95,20]];
+ if(m.lv>=7)l.push(['Quick Hit','Normal',55,1,15]);
+ if(m.lv>=10)l.push([MOVE[t][1],t,80,.85,8]);return l};
+const make=(id,lv)=>{const m={id,lv,xp:0,used:{}};m.hp=maxhp(m);return m};
+const heal=()=>S.party.forEach(m=>{m.hp=maxhp(m);m.used={}});
+const save=()=>{try{localStorage.setItem('critter1',JSON.stringify(S))}catch(e){}};
+
+function say(t){$('#msg').textContent=t;$('#opts').innerHTML='';draw();
+ return new Promise(res=>{const b=document.createElement('button');b.textContent='Next';b.style.gridColumn='span 2';
+ advance=()=>{advance=null;res()};b.onclick=()=>advance&&advance();$('#opts').append(b)})}
+function pick(t,list){$('#msg').textContent=t;$('#opts').innerHTML='';draw();advance=null;
+ return new Promise(res=>list.forEach(([label,val,off])=>{const b=document.createElement('button');
+ b.textContent=label;b.disabled=!!off;b.onclick=()=>res(val);$('#opts').append(b)}))}
+function idle(){busy=false;fight=null;$('#opts').innerHTML='';
+ $('#msg').textContent=`Money $${S.money}  Balls ${S.balls}  Potions ${S.potions}${S.badge?'  ★ Badge':''}`;draw();save()}
+
+function sprite(m,x,y,s,flip){const c=SP[m.id][6];BODY[SP[m.id][7]].forEach((r,j)=>[...r].forEach((p,i)=>{
+ if(p=='.')return;g.fillStyle={k:c,w:'#fff0d0',e:'#181820'}[p];g.fillRect(x+(flip?7-i:i)*s,y+j*s,s,s)}))}
+function box(x,y,w,h,c){g.fillStyle=c;g.fillRect(x,y,w,h)}
+function bar(m,x,y){box(x,y,74,26,'#f8f8e8');g.fillStyle='#202830';g.font='bold 8px monospace';
+ g.fillText(SP[m.id][0]+' L'+m.lv,x+3,y+9);const f=m.hp/maxhp(m);
+ box(x+3,y+13,68,4,'#606878');box(x+3,y+13,68*f,4,f>.5?'#38b048':f>.2?'#e8a820':'#d83830');
+ g.fillStyle='#202830';g.fillText(m.hp+'/'+maxhp(m),x+3,y+25)}
+function draw(){
+ if(fight){box(0,0,160,144,'#b8e0f0');box(0,70,160,74,'#90c870');
+  box(92,56,52,8,'#70a858');box(14,126,60,9,'#70a858');
+  sprite(fight.foe,98,14,5,true);sprite(fight.me,20,80,6);bar(fight.foe,4,6);bar(fight.me,82,100);return}
+ const cx=Math.max(0,Math.min(6,S.x-5)),cy=Math.max(0,Math.min(5,S.y-4));
+ for(let j=0;j<9;j++)for(let i=0;i<10;i++){const t=MAP[j+cy][i+cx],x=i*16,y=j*16;
+  box(x,y,16,16,'#a0d878');
+  if(t=='T'){box(x+6,y+10,4,6,'#705030');box(x+1,y+1,14,11,'#287040');box(x+4,y+3,4,3,'#48a058')}
+  if(t=='"')for(let k=0;k<4;k++){const px=x+(k%2)*8+1,py=y+(k>1)*8+1;box(px,py+2,2,4,'#38802c');box(px+2,py,2,6,'#38802c');box(px+4,py+2,2,4,'#38802c')}
+  if(t=='W'){box(x,y,16,16,'#58a0e0');box(x+3,y+5,5,1,'#c8e8ff');box(x+9,y+11,5,1,'#c8e8ff')}
+  if(t=='H'||t=='S'){box(x+2,y+7,12,9,'#f8f0d8');box(x,y+2,16,6,t=='H'?'#d84848':'#4868c8');box(x+6,y+10,4,6,'#705030')}
+  if((t=='R'&&!S.beaten[(i+cx)+','+(j+cy)])||t=='G'){box(x+4,y+1,8,6,'#f0c8a0');box(x+4,y,8,3,t=='G'?'#8038a0':'#383838');box(x+3,y+7,10,6,t=='G'?'#8038a0':'#d06828');box(x+4,y+13,3,3,'#283048');box(x+9,y+13,3,3,'#283048')}
+ }
+ const x=(S.x-cx)*16,y=(S.y-cy)*16;
+ box(x+4,y+1,8,4,'#d83838');box(x+4,y+5,8,4,'#f8c8a0');box(x+5,y+6,2,2,'#202830');box(x+9,y+6,2,2,'#202830');
+ box(x+3,y+9,10,4,'#3868c0');box(x+4,y+13,3,3,'#202830');box(x+9,y+13,3,3,'#202830')}
+
+async function switchMon(forced){const l=S.party.map((m,i)=>[`${SP[m.id][0]} L${m.lv} ${m.hp}hp`,i,!m.hp||m==fight.me]);
+ if(!forced)l.push(['Back',-1]);const i=await pick('Who goes next?',l);if(i<0)return false;fight.me=S.party[i];return true}
+
+async function hit(a,d,mv){const [name,type,pow,acc]=mv,an=SP[a.id][0];
+ if(Math.random()>acc)return say(`${an} used ${name}, but missed!`);
+ const eff=BEATS[type].includes(SP[d.id][1])?2:BEATS[SP[d.id][1]].includes(type)?.5:1;
+ const crit=Math.random()<.06?1.5:1;
+ const dmg=Math.max(1,((2*a.lv/5+2)*pow*stat(a,3)/stat(d,4)/50+2)*(type==SP[a.id][1]?1.5:1)*eff*crit*(.85+Math.random()*.15)|0);
+ d.hp=Math.max(0,d.hp-dmg);
+ await say(`${an} used ${name}!${crit>1?' Critical hit!':''}${eff>1?' Super effective!':eff<1?' Not very effective.':''}`)}
+
+async function gain(foe){const m=fight.me,x=foe.lv*(fight.trainer?18:12);m.xp+=x;S.dex[m.id]=2;
+ await say(`${SP[m.id][0]} gained ${x} XP.`);
+ while(m.xp>=m.lv*15){m.xp-=m.lv*15;const h=maxhp(m);m.lv++;m.hp+=maxhp(m)-h;await say(`${SP[m.id][0]} grew to level ${m.lv}!`);
+  const s=SP[m.id];if(s[9]&&m.lv>=s[8]){const before=maxhp(m);m.id=s[9];m.hp+=maxhp(m)-before;S.dex[m.id]=2;await say(`${s[0]} evolved into ${SP[m.id][0]}!`)}}}
+
+async function battle(foes,trainer){busy=true;held=null;let n=0;
+ fight={foe:foes[0],me:S.party.find(m=>m.hp),trainer};S.dex[foes[0].id]||=1;
+ await say(trainer?`${trainer} wants to battle!`:`A wild ${SP[foes[0].id][0]} appeared!`);
+ while(true){const me=fight.me,foe=fight.foe;
+  const act=await pick(`What will ${SP[me.id][0]} do?`,[['FIGHT','f'],['BALL ('+S.balls+')','b',trainer||!S.balls],['POTION ('+S.potions+')','p',!S.potions||me.hp==maxhp(me)],['SWITCH','s'],['RUN','r',trainer]]);
+  let mv=null;
+  if(act=='f'){const l=moves(me).map(v=>{const left=v[4]-(me.used[v[0]]||0);return[`${v[0]} ${left}/${v[4]}`,v,!left]});
+   if(l.every(o=>o[2]))l.push(['Struggle',['Struggle','Normal',35,1,1]]);
+   l.push(['Back',0]);mv=await pick('Choose a move',l);if(!mv)continue;me.used[mv[0]]=(me.used[mv[0]]||0)+1}
+  if(act=='s'&&!await switchMon())continue;
+  if(act=='p'){S.potions--;me.hp=Math.min(maxhp(me),me.hp+30);await say('You used a potion.')}
+  if(act=='r'){if(Math.random()<.8){await say('Got away safely!');break}await say("Can't escape!")}
+  if(act=='b'){S.balls--;const p=.9-.65*foe.hp/maxhp(foe);await say('You threw a ball… it wobbles…');
+   if(Math.random()<p){S.dex[foe.id]=2;const full=S.party.length>=6;if(!full)S.party.push(foe);
+    await say(`Gotcha! ${SP[foe.id][0]} was caught!${full?' Your team is full, so you released it.':''}`);break}
+   await say('It broke free!')}
+  const fm=moves(foe),theirs=fm[R(fm.length)];
+  const order=[[fight.me,foe,mv],[foe,fight.me,theirs]];
+  if(mv&&stat(foe,5)>stat(me,5))order.reverse();
+  for(const [a,d,v] of order)if(v&&a.hp&&d.hp)await hit(a,d,v);
+  if(!foe.hp){await say(`${SP[foe.id][0]} fainted!`);if(fight.me.hp)await gain(foe);
+   if(++n<foes.length){fight.foe=foes[n];S.dex[foes[n].id]||=1;await say(`${trainer} sends out ${SP[foes[n].id][0]}!`)}
+   else{if(trainer){const win=foes.length*foes[n-1].lv*20;S.money+=win;await say(`You won $${win}!`)}idle();return true}}
+  if(!fight.me.hp){await say(`${SP[fight.me.id][0]} fainted!`);
+   if(S.party.some(m=>m.hp))await switchMon(true);
+   else{S.money=S.money/2|0;S.x=2;S.y=1;heal();await say('You blacked out and woke up at home.');break}}
+ }
+ idle();return false}
+
+async function shop(){busy=true;held=null;while(true){
+ const c=await pick(`Shop. You have $${S.money}.`,[['Ball $50','balls',S.money<50],['Potion $40','potions',S.money<40],['Leave',0]]);
+ if(!c)break;S.money-=c=='balls'?50:40;S[c]++}idle()}
+
+async function step(dx,dy){if(busy||!S)return;const x=S.x+dx,y=S.y+dy,t=MAP[y][x],key=x+','+y;
+ if(t=='T'||t=='W')return;
+ if(t=='S')return shop();
+ if(t=='H'){busy=true;held=null;heal();await say('You rest at the house. Your team is fully healed!');return idle()}
+ if(t=='R'&&!S.beaten[key]){const low=y<6;if(await battle([make('nibbin',low?5:8),make(low?'pebblit':'zapmoth',low?6:9)],'Scout '+(low?'Juno':'Rex')))S.beaten[key]=1;return idle()}
+ if(t=='G'){busy=true;held=null;if(S.badge){await say('Warden: You earned that badge!');return idle()}
+  if(await battle([make('pebblit',11),make('zapmoth',12),make('nibbin',14)],'Warden Sable')){busy=true;S.badge=1;await say('You won the Trail Badge! ★ You beat the game, but you can keep collecting.')}return idle()}
+ S.x=x;S.y=y;draw();
+ if(t=='"'&&Math.random()<.14){const pool=['nibbin','nibbin','zapmoth','pebblit','embkit','puddlet','sproutle'];
+  const far=x>8?3:0;await battle([make(pool[R(pool.length)],3+far+R(3))])}}
+
+async function menu(){if(busy||!S)return;busy=true;held=null;
+ const c=await pick('Menu',[['Team','t'],['Critterdex','d'],['New game','n'],['Close',0]]);
+ if(c=='t'){const i=await pick('Tap one to put it first',S.party.map((m,i)=>[`${SP[m.id][0]} L${m.lv} ${m.hp}/${maxhp(m)}`,i]).concat([['Back',-1]]));
+  if(i>0)S.party.unshift(...S.party.splice(i,1))}
+ if(c=='d'){const k=Object.keys(SP);await say(`Caught ${k.filter(i=>S.dex[i]==2).length}/${k.length}: `+k.map(i=>S.dex[i]?SP[i][0]+(S.dex[i]==2?' ●':' ○'):'???').join(', '))}
+ if(c=='n'&&await pick('Erase your save?',[['Erase',1],['Keep',0]]))return start(true);
+ idle()}
+
+async function start(fresh){busy=true;fight=null;S=null;
+ if(!fresh)try{S=JSON.parse(localStorage.getItem('critter1'))}catch(e){}
+ if(!S){S={x:2,y:2,party:[],balls:5,potions:2,money:100,beaten:{},dex:{}};
+  const id=await pick('Welcome to Critter Trail! Choose your partner.',[['Embkit (Fire)','embkit'],['Puddlet (Water)','puddlet'],['Sproutle (Leaf)','sproutle']]);
+  S.party=[make(id,5)];S.dex[id]=2;
+  await say('Red roof heals, blue roof sells. Train in tall grass, then challenge the Warden in purple.')}
+ idle()}
+
+document.querySelectorAll('[data-d]').forEach(b=>{const d=b.dataset.d.split(',').map(Number);
+ b.onpointerdown=e=>{e.preventDefault();held=d;step(...d)};
+ b.onpointerup=b.onpointerleave=b.onpointercancel=()=>held=null;b.oncontextmenu=e=>e.preventDefault()});
+setInterval(()=>held&&step(...held),190);
+$('#a').onclick=()=>advance&&advance();
+$('#menu').onclick=menu;
+onkeydown=e=>{const d={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
+ if(d){e.preventDefault();step(...d)}else if(e.key=='z'&&advance)advance()};
+start();
+</script>
+</body>
+</html>
