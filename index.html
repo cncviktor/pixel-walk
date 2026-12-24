@@ -1,31 +1,48 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>pixel walk</title>
-<style>body{margin:0;background:#111;color:#fff;font-family:monospace;text-align:center}canvas{image-rendering:pixelated;width:min(96vw,480px);height:auto;background:#7ec850;border:4px solid #000;margin-top:10px}.pad{display:grid;grid-template-columns:64px 64px 64px;justify-content:center;gap:6px;margin:12px}button{height:56px;font-size:24px;background:#222;color:#fff;border:2px solid #555;border-radius:10px}button:active{background:#444}</style></head>
-<body><h3>pixel walk</h3><canvas id="c" width="240" height="240"></canvas>
+<style>body{margin:0;background:#111;color:#fff;font-family:monospace;text-align:center}canvas{image-rendering:pixelated;width:min(96vw,480px);height:auto;background:#7ec850;border:4px solid #000;margin-top:8px}.pad{display:grid;grid-template-columns:64px 64px 64px;justify-content:center;gap:6px;margin:10px}button{height:52px;font-size:22px;background:#222;color:#fff;border:2px solid #555;border-radius:10px}button:active{background:#444}#msg{min-height:22px;padding:0 10px}</style></head>
+<body><h3 style="margin:8px">pixel walk</h3><canvas id="c" width="240" height="240"></canvas><div id="msg">Walk in tall grass!</div>
 <div class="pad"><span></span><button data-d="up">▲</button><span></span><button data-d="left">◀</button><button data-d="down">▼</button><button data-d="right">▶</button></div>
-<p>arrow keys / WASD / buttons</p>
+<div><button id="fight" style="width:100px">FIGHT</button> <button id="ball" style="width:100px">BALL</button> <button id="run" style="width:100px">RUN</button></div>
 <script>
 const x=document.getElementById('c').getContext('2d');x.imageSmoothingEnabled=false;
-const T=16,W=15,H=15;let px=7,py=8,dir='down',step=0;
+const T=16,W=15,H=15;let px=7,py=8,dir='down',step=0,battle=null;
+let mine={name:'Embercub',type:'fire',lv:5,hp:24,max:24,color:'#e67e22'};
+let party=[mine],balls=5;
+const wilds=[{name:'Sproutle',type:'grass',color:'#27ae60'},{name:'Puddlet',type:'water',color:'#3498db'},{name:'Embercub',type:'fire',color:'#e67e22'},{name:'Voltik',type:'electric',color:'#f1c40f'},{name:'Rocklet',type:'rock',color:'#95a5a6'}];
 const trees=[[2,2],[3,2],[11,3],[12,3],[2,11],[12,11],[7,2],[4,6],[10,8]];
 const houses=[[5,3],[9,3]];const water=[[0,13],[1,13],[2,13],[0,14],[1,14],[2,14]];
+const grass=[];for(let j=9;j<13;j++)for(let i=9;i<14;i++)grass.push([i,j]);for(let j=1;j<5;j++)for(let i=1;i<4;i++)grass.push([i,j]);
 function solid(a,b){return a<0||b<0||a>=W||b>=H||trees.some(t=>t[0]==a&&t[1]==b)||houses.some(t=>t[0]==a&&t[1]==b)||water.some(t=>t[0]==a&&t[1]==b)}
-function draw(){for(let j=0;j<H;j++)for(let i=0;i<W;i++){x.fillStyle=(i+j)%2?'#79c74d':'#84d356';x.fillRect(i*T,j*T,T,T);x.fillStyle='#6ab544';x.fillRect(i*T+3,j*T+11,2,3);x.fillRect(i*T+10,j*T+5,2,3)}
+function msg(s){document.getElementById('msg').textContent=s}
+function monster(cx,cy,color,scale=1){x.fillStyle=color;x.fillRect(cx,cy+8*scale,16*scale,12*scale);x.fillRect(cx+3*scale,cy,10*scale,10*scale);x.fillStyle='#fff';x.fillRect(cx+5*scale,cy+4*scale,3*scale,3*scale);x.fillRect(cx+10*scale,cy+4*scale,3*scale,3*scale);x.fillStyle='#111';x.fillRect(cx+6*scale,cy+5*scale,2*scale,2*scale);x.fillRect(cx+11*scale,cy+5*scale,2*scale,2*scale);x.fillStyle=color;x.fillRect(cx-4*scale,cy+12*scale,5*scale,3*scale)}
+function draw(){if(battle)return drawBattle();
+for(let j=0;j<H;j++)for(let i=0;i<W;i++){x.fillStyle=(i+j)%2?'#79c74d':'#84d356';x.fillRect(i*T,j*T,T,T)}
 x.fillStyle='#d9c27a';for(let j=0;j<H;j++)x.fillRect(7*T,j*T,T,T);for(let i=0;i<W;i++)x.fillRect(i*T,8*T,T,T);
+grass.forEach(g=>{x.fillStyle='#2e8b3a';for(let k=0;k<4;k++)x.fillRect(g[0]*T+2+k*4,g[1]*T+5+(k%2)*4,2,9)});
 water.forEach(w=>{x.fillStyle='#3a7bd5';x.fillRect(w[0]*T,w[1]*T,T,T);x.fillStyle='#9fd0ff';x.fillRect(w[0]*T+3,w[1]*T+5,6,2)});
 houses.forEach(h=>{x.fillStyle='#f2e3c6';x.fillRect(h[0]*T,h[1]*T+6,T,10);x.fillStyle='#c0392b';x.beginPath();x.moveTo(h[0]*T-1,h[1]*T+7);x.lineTo(h[0]*T+8,h[1]*T);x.lineTo(h[0]*T+17,h[1]*T+7);x.fill();x.fillStyle='#6b3a1f';x.fillRect(h[0]*T+6,h[1]*T+10,4,6)});
 trees.forEach(t=>{x.fillStyle='#6b3a1f';x.fillRect(t[0]*T+7,t[1]*T+10,3,6);x.fillStyle='#1e7a34';x.fillRect(t[0]*T+2,t[1]*T+1,12,11);x.fillStyle='#2fa84f';x.fillRect(t[0]*T+4,t[1]*T+3,4,4)});
-// character
 let cx=px*T,cy=py*T-4,leg=step%2?1:-1;
-x.fillStyle='rgba(0,0,0,.25)';x.fillRect(cx+3,cy+17,10,3);
-x.fillStyle='#222';x.fillRect(cx+4+leg,cy+14,3,5);x.fillRect(cx+9-leg,cy+14,3,5);
-x.fillStyle='#e33';x.fillRect(cx+3,cy+8,10,7);
-x.fillStyle='#f2c49b';x.fillRect(cx+4,cy+2,8,7);
-x.fillStyle='#111';x.fillRect(cx+3,cy,10,4);x.fillStyle='#fff';x.fillRect(cx+6,cy+1,4,2);
+x.fillStyle='rgba(0,0,0,.25)';x.fillRect(cx+3,cy+17,10,3);x.fillStyle='#222';x.fillRect(cx+4+leg,cy+14,3,5);x.fillRect(cx+9-leg,cy+14,3,5);
+x.fillStyle='#e33';x.fillRect(cx+3,cy+8,10,7);x.fillStyle='#f2c49b';x.fillRect(cx+4,cy+2,8,7);x.fillStyle='#111';x.fillRect(cx+3,cy,10,4);x.fillStyle='#fff';x.fillRect(cx+6,cy+1,4,2);
 if(dir=='down'){x.fillStyle='#111';x.fillRect(cx+5,cy+5,2,2);x.fillRect(cx+9,cy+5,2,2)}
-if(dir=='left'){x.fillStyle='#111';x.fillRect(cx+4,cy+5,2,2)}
-if(dir=='right'){x.fillStyle='#111';x.fillRect(cx+10,cy+5,2,2)}
+x.fillStyle='#000a';x.fillRect(0,0,240,18);x.fillStyle='#fff';x.font='10px monospace';x.fillText(mine.name+' Lv'+mine.lv+' HP '+mine.hp+'/'+mine.max+'  Balls '+balls+'  Party '+party.length,4,12);
 }
-function move(d){dir=d;let a=px,b=py;if(d=='up')b--;if(d=='down')b++;if(d=='left')a--;if(d=='right')a++;if(!solid(a,b)){px=a;py=b;step++}draw()}
+function bar(a,b,w,hp,max){x.fillStyle='#333';x.fillRect(a,b,w,6);x.fillStyle=hp/max>.3?'#2ecc71':'#e74c3c';x.fillRect(a,b,w*Math.max(0,hp)/max,6)}
+function drawBattle(){x.fillStyle='#bfe8ff';x.fillRect(0,0,240,150);x.fillStyle='#8ed081';x.fillRect(0,150,240,90);
+x.fillStyle='#fff';x.fillRect(8,10,105,34);x.fillStyle='#111';x.font='11px monospace';x.fillText(battle.name+' Lv'+battle.lv,13,24);bar(13,30,90,battle.hp,battle.max);
+monster(150,55,battle.color,3);
+x.fillStyle='#fff';x.fillRect(125,165,107,34);x.fillStyle='#111';x.fillText(mine.name+' Lv'+mine.lv,130,179);bar(130,185,90,mine.hp,mine.max);
+monster(35,165,mine.color,2.5);
+x.fillStyle='#fff';x.fillRect(0,215,240,25);x.fillStyle='#111';x.fillText('What will '+mine.name+' do?',8,231);}
+function encounter(){let w=wilds[Math.floor(Math.random()*wilds.length)];let lv=3+Math.floor(Math.random()*4);battle={...w,lv,hp:14+lv*2,max:14+lv*2};msg('A wild '+battle.name+' appeared!');draw()}
+function move(d){if(battle)return;dir=d;let a=px,b=py;if(d=='up')b--;if(d=='down')b++;if(d=='left')a--;if(d=='right')a++;
+if(houses.some(h=>h[0]==a&&h[1]==b)){mine.hp=mine.max;msg('Healed at the house! HP full.');draw();return}
+if(!solid(a,b)){px=a;py=b;step++;if(grass.some(g=>g[0]==px&&g[1]==py)&&Math.random()<.28)return encounter()}draw()}
+function enemyTurn(){if(!battle)return;let dmg=2+Math.floor(Math.random()*4);mine.hp-=dmg;msg(battle.name+' hit '+mine.name+' for '+dmg+'!');if(mine.hp<=0){mine.hp=mine.max;px=7;py=8;battle=null;msg(mine.name+' fainted... healed at home.')}draw()}
+document.getElementById('fight').onclick=()=>{if(!battle)return msg('No battle. Walk in tall grass!');let dmg=4+Math.floor(Math.random()*5);battle.hp-=dmg;msg(mine.name+' hit '+battle.name+' for '+dmg+'!');if(battle.hp<=0){mine.lv++;mine.max+=3;mine.hp=Math.min(mine.max,mine.hp+5);msg(battle.name+' fainted! '+mine.name+' is Lv'+mine.lv+'!');battle=null;draw();return}draw();setTimeout(enemyTurn,700)};
+document.getElementById('ball').onclick=()=>{if(!battle)return msg('No battle. Walk in tall grass!');if(balls<=0)return msg('No balls left!');balls--;let chance=.35+(1-battle.hp/battle.max)*.55;if(Math.random()<chance){party.push({...battle,hp:battle.max});msg('Gotcha! '+battle.name+' was caught! Party: '+party.length);battle=null;draw()}else{msg(battle.name+' broke free! Balls left '+balls);draw();setTimeout(enemyTurn,700)}};
+document.getElementById('run').onclick=()=>{if(!battle)return;if(Math.random()<.75){msg('Got away safely!');battle=null;draw()}else{msg("Couldn't escape!");setTimeout(enemyTurn,700)}};
 addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(k=='arrowup'||k=='w')move('up');if(k=='arrowdown'||k=='s')move('down');if(k=='arrowleft'||k=='a')move('left');if(k=='arrowright'||k=='d')move('right')});
-document.querySelectorAll('button').forEach(b=>b.onclick=()=>move(b.dataset.d));draw();
+document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>move(b.dataset.d));draw();
 </script></body></html>
