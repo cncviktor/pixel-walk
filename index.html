@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>Critter Trail</title>
+<title>Critter Trail — Pocket Adventure</title>
 <style>
 *{box-sizing:border-box;touch-action:manipulation;-webkit-user-select:none;user-select:none}
 body{margin:0;background:#283048;color:#202830;font:bold 15px ui-monospace,Menlo,monospace;padding:env(safe-area-inset-top) 8px env(safe-area-inset-bottom)}
@@ -15,11 +15,30 @@ button{font:inherit;padding:11px 4px;border:2px solid #303848;border-radius:8px;
 button:disabled{opacity:.4}
 #pad{display:grid;grid-template-columns:repeat(3,56px) 1fr 80px;grid-template-rows:repeat(3,50px);gap:4px}
 #pad button{background:#c8d0e0}
+
+:root{color-scheme:dark;--ink:#20283a;--paper:#f8f8e8;--line:#53627b;--accent:#e9b84b}
+body{min-height:100dvh;background:radial-gradient(ellipse at 50% -20%,#536487,#20283a 68%);padding: max(env(safe-area-inset-top),10px) 12px max(env(safe-area-inset-bottom),12px)}
+main{max-width:480px;width:100%;padding-bottom:8px}
+canvas{width:100%;height:auto;aspect-ratio:10/9;border:5px solid var(--paper);border-radius:12px;box-shadow:0 10px 30px #10182788,0 0 0 2px #8997ae;margin-top:4px;background:#a0d878}
+#box{background:linear-gradient(145deg,#fffef0,#e9ead7);border:3px solid #7f8ba0;outline:2px solid #182236;border-radius:12px;padding:12px 13px;min-height:112px;box-shadow:0 6px 18px #10182766;color:#202830}
+#msg{line-height:1.55;min-height:26px;overflow-wrap:anywhere}
+#opts{gap:7px;margin-top:10px}
+button{min-height:44px;font-size:clamp(12px,3.2vw,15px);font-weight:800;letter-spacing:.01em;border:2px solid #303b52;border-radius:9px;background:linear-gradient(#fff,#dfe5ef);box-shadow:0 3px 0 #8792a5;color:#202830;cursor:pointer;touch-action:manipulation}
+button:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 #8792a5}
+button:focus-visible{outline:3px solid #e9b84b;outline-offset:2px}
+button:disabled{opacity:.42;box-shadow:none}
+#pad{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(8px,.35fr) minmax(68px,1.15fr);grid-template-rows:repeat(3,54px);gap:7px;margin:12px auto 0;max-width:380px;touch-action:none}
+#pad button{background:linear-gradient(#dce5f4,#aab9d0);border:2px solid #26364f;box-shadow:0 4px 0 #53627b;min-height:48px;font-size:20px}
+#pad #a,#pad #menu{font-size:14px;background:linear-gradient(#f8d875,#d99d32);border-color:#704e1e}
+#pad button:active{transform:translateY(3px);box-shadow:0 1px 0 #53627b}
+.hint{font-size:11px;opacity:.75;text-align:center;color:#e9edf7;margin:8px 0 0}
+@media(max-width:360px){body{padding-left:7px;padding-right:7px}#pad{grid-template-rows:repeat(3,48px);gap:5px}#box{padding:10px;min-height:104px}}
+
 </style>
 </head>
 <body>
 <main>
-<canvas id="c" width="160" height="144"></canvas>
+<canvas id="c" width="160" height="144" aria-label="Critter Trail game world"></canvas>
 <div id="box"><div id="msg"></div><div id="opts"></div></div>
 <div id="pad">
 <button data-d="0,-1" style="grid-area:1/2">▲</button>
@@ -29,6 +48,7 @@ button:disabled{opacity:.4}
 <button id="a" style="grid-area:2/5">A</button>
 <button id="menu" style="grid-area:3/5">MENU</button>
 </div>
+<p class="hint">D-pad to move · A / Z / Enter to advance · MENU / X for options</p>
 </main>
 <script>
 const $=s=>document.querySelector(s),g=$('#c').getContext('2d');
@@ -75,7 +95,7 @@ function pick(t,list){$('#msg').textContent=t;$('#opts').innerHTML='';draw();adv
  return new Promise(res=>list.forEach(([label,val,off])=>{const b=document.createElement('button');
  b.textContent=label;b.disabled=!!off;b.onclick=()=>res(val);$('#opts').append(b)}))}
 function idle(){busy=false;fight=null;$('#opts').innerHTML='';
- $('#msg').textContent=`Money $${S.money}  Balls ${S.balls}  Potions ${S.potions}${S.badge?'  ★ Badge':''}`;draw();save()}
+ $('#msg').textContent=`TRAIL PACK  ·  $${S.money}  ·  Balls ${S.balls}  ·  Potions ${S.potions}  ·  Party ${S.party.length}/6${S.pc.length?'  ·  PC '+S.pc.length:''}${S.badge?'  ·  ★ BADGE':''}`;draw();save()}
 
 function sprite(m,x,y,s,flip){const c=SP[m.id][6];BODY[SP[m.id][7]].forEach((r,j)=>[...r].forEach((p,i)=>{
  if(p=='.')return;g.fillStyle={k:c,w:'#fff0d0',e:'#181820'}[p];g.fillRect(x+(flip?7-i:i)*s,y+j*s,s,s)}))}
@@ -130,8 +150,8 @@ async function battle(foes,trainer){busy=true;held=null;let n=0;
   if(act=='p'){S.potions--;me.hp=Math.min(maxhp(me),me.hp+30);await say('You used a potion.')}
   if(act=='r'){if(Math.random()<.8){await say('Got away safely!');break}await say("Can't escape!")}
   if(act=='b'){S.balls--;const p=.9-.65*foe.hp/maxhp(foe);await say('You threw a ball… it wobbles…');
-   if(Math.random()<p){S.dex[foe.id]=2;const full=S.party.length>=6;if(!full)S.party.push(foe);
-    await say(`Gotcha! ${SP[foe.id][0]} was caught!${full?' Your team is full, so you released it.':''}`);break}
+   if(Math.random()<p){S.dex[foe.id]=2;const full=S.party.length>=6;if(!full)S.party.push(foe);else S.pc.push(foe);
+    await say(`Gotcha! ${SP[foe.id][0]} was caught!${full?' Your party is full, so it was sent to PC storage.':''}`);break}
    await say('It broke free!')}
   const fm=moves(foe),theirs=fm[R(fm.length)];
   const order=[[fight.me,foe,mv],[foe,fight.me,theirs]];
@@ -150,7 +170,7 @@ async function shop(){busy=true;held=null;while(true){
  const c=await pick(`Shop. You have $${S.money}.`,[['Ball $50','balls',S.money<50],['Potion $40','potions',S.money<40],['Leave',0]]);
  if(!c)break;S.money-=c=='balls'?50:40;S[c]++}idle()}
 
-async function step(dx,dy){if(busy||!S)return;const x=S.x+dx,y=S.y+dy,t=MAP[y][x],key=x+','+y;
+async function step(dx,dy){if(busy||!S)return;const x=S.x+dx,y=S.y+dy;if(y<0||y>=MAP.length||x<0||x>=MAP[y].length)return;const t=MAP[y][x],key=x+','+y;
  if(t=='T'||t=='W')return;
  if(t=='S')return shop();
  if(t=='H'){busy=true;held=null;heal();await say('You rest at the house. Your team is fully healed!');return idle()}
@@ -161,30 +181,63 @@ async function step(dx,dy){if(busy||!S)return;const x=S.x+dx,y=S.y+dy,t=MAP[y][x
  if(t=='"'&&Math.random()<.14){const pool=['nibbin','nibbin','zapmoth','pebblit','embkit','puddlet','sproutle'];
   const far=x>8?3:0;await battle([make(pool[R(pool.length)],3+far+R(3))])}}
 
+async function storage(){
+ busy=true;held=null;
+ while(true){
+  const choice=await pick(`PC STORAGE — ${S.pc.length} stored. Party: ${S.party.length}/6.`,[
+   ['Withdraw a critter','out',!S.pc.length||S.party.length>=6],
+   ['Deposit a critter','in',S.party.length<=1],
+   ['Back',0]
+  ]);
+  if(!choice)break;
+  if(choice==='out'){
+   const i=await pick('Choose a critter to withdraw.',S.pc.map((m,i)=>[`${SP[m.id][0]} L${m.lv} · ${m.hp}/${maxhp(m)} HP`,i]).concat([['Back',-1]]));
+   if(i>=0){S.party.push(S.pc.splice(i,1)[0]);await say('Your critter joined the party!')}
+  }else{
+   const i=await pick('Choose a critter to deposit.',S.party.map((m,i)=>[`${SP[m.id][0]} L${m.lv} · ${m.hp}/${maxhp(m)} HP`,i,i===0]).concat([['Back',-1]]));
+   if(i>=0){S.pc.push(S.party.splice(i,1)[0]);await say('Your critter was sent to PC storage.')}
+  }
+ }
+ idle();
+}
 async function menu(){if(busy||!S)return;busy=true;held=null;
- const c=await pick('Menu',[['Team','t'],['Critterdex','d'],['New game','n'],['Close',0]]);
- if(c=='t'){const i=await pick('Tap one to put it first',S.party.map((m,i)=>[`${SP[m.id][0]} L${m.lv} ${m.hp}/${maxhp(m)}`,i]).concat([['Back',-1]]));
-  if(i>0)S.party.unshift(...S.party.splice(i,1))}
- if(c=='d'){const k=Object.keys(SP);await say(`Caught ${k.filter(i=>S.dex[i]==2).length}/${k.length}: `+k.map(i=>S.dex[i]?SP[i][0]+(S.dex[i]==2?' ●':' ○'):'???').join(', '))}
- if(c=='n'&&await pick('Erase your save?',[['Erase',1],['Keep',0]]))return start(true);
- idle()}
-
+ const c=await pick('TRAIL MENU',[
+  ['Party','t'],['PC Storage','pc'],['Critterdex','d'],['Save game','save'],['New game','n'],['Close',0]
+ ]);
+ if(c==='t'){
+  const i=await pick('Choose a party member to lead.',S.party.map((m,i)=>[`${i===0?'★ ':''}${SP[m.id][0]} L${m.lv} · ${m.hp}/${maxhp(m)} HP`,i]).concat([['Back',-1]]));
+  if(i>0)S.party.unshift(...S.party.splice(i,1));
+ }
+ if(c==='pc'){busy=false;return storage()}
+ if(c==='d'){const k=Object.keys(SP);await say(`CRITTERDEX · ${k.filter(i=>S.dex[i]===2).length}/${k.length} caught\n`+k.map(i=>S.dex[i]?SP[i][0]+(S.dex[i]===2?' ●':' ○'):'???').join('  ·  '))}
+ if(c==='save'){save();await say('Your adventure has been saved on this device.')}
+ if(c==='n'&&await pick('Erase your save and start over?', [['Erase save',1],['Keep playing',0]]))return start(true);
+ idle()
+}
 async function start(fresh){busy=true;fight=null;S=null;
  if(!fresh)try{S=JSON.parse(localStorage.getItem('critter1'))}catch(e){}
- if(!S){S={x:2,y:2,party:[],balls:5,potions:2,money:100,beaten:{},dex:{}};
+ if(S){S.pc=Array.isArray(S.pc)?S.pc:[];S.party=Array.isArray(S.party)?S.party:[];S.beaten=S.beaten||{};S.dex=S.dex||{};S.money=Number.isFinite(S.money)?S.money:100;S.balls=Number.isFinite(S.balls)?S.balls:5;S.potions=Number.isFinite(S.potions)?S.potions:2;S.x=Math.max(1,Math.min(14,S.x|0));S.y=Math.max(1,Math.min(12,S.y|0));S.party=S.party.filter(m=>m&&SP[m.id]).map(m=>({...m,lv:Math.max(1,m.lv|0),xp:m.xp|0,hp:Math.max(0,Math.min(maxhp({...m,lv:Math.max(1,m.lv|0)}),m.hp|0)),used:m.used||{}}));S.pc=S.pc.filter(m=>m&&SP[m.id]);if(!S.party.length)S.party=[make('nibbin',3)];}
+ if(!S){S={x:2,y:2,party:[],pc:[],balls:5,potions:2,money:100,beaten:{},dex:{}};
   const id=await pick('Welcome to Critter Trail! Choose your partner.',[['Embkit (Fire)','embkit'],['Puddlet (Water)','puddlet'],['Sproutle (Leaf)','sproutle']]);
   S.party=[make(id,5)];S.dex[id]=2;
   await say('Red roof heals, blue roof sells. Train in tall grass, then challenge the Warden in purple.')}
  idle()}
 
-document.querySelectorAll('[data-d]').forEach(b=>{const d=b.dataset.d.split(',').map(Number);
- b.onpointerdown=e=>{e.preventDefault();held=d;step(...d)};
- b.onpointerup=b.onpointerleave=b.onpointercancel=()=>held=null;b.oncontextmenu=e=>e.preventDefault()});
-setInterval(()=>held&&step(...held),190);
-$('#a').onclick=()=>advance&&advance();
-$('#menu').onclick=menu;
-onkeydown=e=>{const d={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
- if(d){e.preventDefault();step(...d)}else if(e.key=='z'&&advance)advance()};
+document.querySelectorAll('[data-d]').forEach(b=>{
+ const d=b.dataset.d.split(',').map(Number);
+ b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture?.(e.pointerId);held=d;step(...d)});
+ const stop=()=>{held=null};b.addEventListener('pointerup',stop);b.addEventListener('pointercancel',stop);b.addEventListener('lostpointercapture',stop);
+ b.addEventListener('contextmenu',e=>e.preventDefault());
+});
+let repeatTimer=null;
+setInterval(()=>{if(held&&!busy)step(...held)},230);
+$('#a').addEventListener('click',()=>{if(advance)advance()});
+$('#menu').addEventListener('click',menu);
+document.addEventListener('keydown',e=>{
+ const d={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
+ if(d){e.preventDefault();step(...d)}else if((e.key==='z'||e.key==='Enter'||e.key===' ')&&advance){e.preventDefault();advance()}else if(e.key.toLowerCase()==='x')menu();
+});
+document.addEventListener('visibilitychange',()=>{held=null});
 start();
 </script>
 </body>
