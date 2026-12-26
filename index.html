@@ -195,7 +195,7 @@
         <div>
           <p class="groupLabel">Stockfish strength</p>
           <div class="seg four" id="diffSeg">
-            <button type="button" data-diff="easy" aria-pressed="false">Easy<small>blunders sometimes</small></button>
+            <button type="button" data-diff="easy" aria-pressed="false">Easy<small>blunders a lot</small></button>
             <button type="button" data-diff="medium" aria-pressed="true">Medium<small>solid club play</small></button>
             <button type="button" data-diff="hard" aria-pressed="false">Hard<small>rarely slips</small></button>
             <button type="button" data-diff="full" aria-pressed="false">Full<small>no mercy</small></button>
@@ -501,7 +501,7 @@ function positionKey(s){
 
 /* ---- Game + UI ---- */
 var DIFF = {
-  easy:   { skill: 2,  depth: 8,  ms: 200,  label: "Easy" },
+  easy:   { skill: 0,  depth: 6,  ms: 150,  multipv: 12, blunder: true, label: "Easy" },
   medium: { skill: 9,  depth: 12, ms: 400,  label: "Medium" },
   hard:   { skill: 16, depth: 16, ms: 700,  label: "Hard" },
   full:   { skill: 20, depth: 20, ms: 1200, label: "Full" }
@@ -660,9 +660,35 @@ function search(s, depth, alpha, beta){
   }
   return v;
 }
+function pickBlunder(scored){
+  /* scored: best-first [{m, v}] with v from the mover's point of view.
+     Choose a clearly worse but plausible move (roughly a pawn to a rook
+     worse), weighted toward the middle, instead of a uniform random move. */
+  if (!scored.length) return null;
+  if (scored.length === 1 || Math.random() < 0.1) return scored[0].m;
+  var best = scored[0].v;
+  var pool = scored.slice(1).filter(function(x){
+    var loss = best - x.v;
+    return loss >= 120 && loss <= 900;
+  });
+  if (!pool.length) pool = scored.slice(1, 6).filter(function(x){ return best - x.v >= 50; });
+  if (!pool.length) pool = scored.slice(1, 6);
+  if (!pool.length) return scored[0].m;
+  var weights = pool.map(function(x){
+    var loss = best - x.v;
+    return loss < 250 ? 2 : loss <= 650 ? 4 : 2;
+  });
+  var total = weights.reduce(function(a, b){ return a + b; }, 0);
+  var r = Math.random() * total;
+  for (var i = 0; i < pool.length; i++){
+    r -= weights[i];
+    if (r <= 0) return pool[i].m;
+  }
+  return pool[pool.length - 1].m;
+}
 function backupBestMove(strength){
   var depth = strength === "easy" ? 2 : 3;
-  var windowCp = strength === "easy" ? 220 : strength === "medium" ? 70 : 0;
+  var windowCp = strength === "medium" ? 70 : 0;
   var legal = genLegal(state);
   if (!legal.length) return null;
   var scored = legal.map(function(m){
@@ -670,6 +696,10 @@ function backupBestMove(strength){
   });
   var white = state.turn === "w";
   scored.sort(function(a, b){ return white ? b.v - a.v : a.v - b.v; });
+  if (strength === "easy"){
+    var moverScored = scored.map(function(x){ return { m: x.m, v: white ? x.v : -x.v }; });
+    return pickBlunder(moverScored);
+  }
   var best = scored[0].v;
   var pool = scored.filter(function(x){ return Math.abs(x.v - best) <= windowCp; });
   return pool[Math.floor(Math.random() * pool.length)].m;
@@ -685,6 +715,7 @@ function backupBestMove(strength){
    after a short delay that lets the "thinking" state paint first. */
 var SF_ONMESSAGE = null, SF_PRINT = null, SF_WASM_BYTES = null;
 var goToken = 0, goDispatched = false;
+var goCfg = null, pvLines = {}; /* multipv index -> {move, score, depth} */
 
 function sendEngine(cmd){
   if (SF_ONMESSAGE) SF_ONMESSAGE({ data: cmd });
@@ -704,6 +735,19 @@ function onEngineLine(line){
     if (pendingEngineMove){
       pendingEngineMove = false;
       requestEngineMove();
+    }
+  } else if (line.indexOf("info ") === 0 && goCfg && goCfg.blunder){
+    var mp = / multipv (\d+) /.exec(line);
+    var sc = / score (cp|mate) (-?\d+)/.exec(line);
+    var pv = / pv ([a-h][1-8][a-h][1-8][qrbn]?)/.exec(line);
+    var dp = / depth (\d+)/.exec(line);
+    if (mp && sc && pv){
+      var idx = +mp[1], depth = dp ? +dp[1] : 0;
+      var score = sc[1] === "mate"
+        ? (+sc[2] > 0 ? 100000 - (+sc[2]) * 100 : -100000 - (+sc[2]) * 100)
+        : +sc[2];
+      if (!pvLines[idx] || depth >= pvLines[idx].depth)
+        pvLines[idx] = { move: pv[1], score: score, depth: depth };
     }
   } else if (line.indexOf("bestmove") === 0 && engineMode === "stockfish"){
     onBestmove(line.split(/\s+/)[1]);
@@ -783,7 +827,10 @@ function sendGo(purpose, cfg){
     if (token !== goToken || !engineBusy) return;
     goDispatched = true;
     goStart = performance.now();
+    goCfg = cfg;
+    pvLines = {};
     sendEngine("setoption name Skill Level value " + cfg.skill);
+    sendEngine("setoption name MultiPV value " + (cfg.multipv || 1));
     sendEngine("position fen " + fen);
     sendEngine("go depth " + cfg.depth + " movetime " + cfg.ms);
   }, 40);
@@ -829,7 +876,23 @@ function onBestmove(uci){
     return;
   }
   if (gameOver || state.turn === playerColor){ render(); return; }
-  var m = uci ? uciToMove(state, uci) : null;
+  var m = null;
+  if (goCfg && goCfg.blunder){
+    var cands = Object.keys(pvLines)
+      .sort(function(a, b){ return (+a) - (+b); })
+      .map(function(k){ return pvLines[k]; })
+      .filter(function(c, i, arr){
+        return arr.findIndex(function(x){ return x.move === c.move; }) === i;
+      })
+      .map(function(c){ return { m: uciToMove(state, c.move), v: c.score }; })
+      .filter(function(c){ return !!c.m; });
+    if (cands.length > 1){
+      /* Sometimes still take an obvious mate; usually miss it like a noob. */
+      if (cands[0].v > 90000 && Math.random() < 0.35) m = cands[0].m;
+      else m = pickBlunder(cands);
+    }
+  }
+  if (!m) m = uci ? uciToMove(state, uci) : null;
   if (!m) m = backupBestMove("full");
   if (m) applyToGame(m, true, elapsed);
   else render();
