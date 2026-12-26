@@ -1,8 +1,5 @@
-# pixel walk
+# Fast Stockfish Board
 
-A little pixel character walking on a Pokemon-style map. Open `index.html`.
+A fast tap chess board to practice against Stockfish.
 
-## Play
-
-- Critter Trail: https://raw.githack.com/cncviktor/pixel-walk/main/index.html
-- Fast Stockfish Board: https://raw.githack.com/cncviktor/pixel-walk/main/chess/index.html
+Play: https://cncviktor.github.io/pixel-walk/
